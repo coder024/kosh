@@ -1,0 +1,26 @@
+# Render Blueprint: one free web service built from the Dockerfile.
+# The database is a free Neon Postgres; paste its details when Render asks.
+# Full walkthrough: docs/deploy.md
+services:
+  - type: web
+    name: kosh
+    runtime: docker
+    plan: free
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: KOSH_ENV           # refuse to start with development secrets or debug settings
+        value: production
+      - key: KOSH_DB_URL        # jdbc:postgresql://<neon-host>/<db>?sslmode=require
+        sync: false
+      - key: KOSH_DB_USER
+        sync: false
+      - key: KOSH_DB_PASSWORD
+        sync: false
+      - key: KOSH_JWT_SECRET
+        generateValue: true     # Render creates a random secret
+      - key: KOSH_MUNIM_URL     # e.g. https://munim-xxxx.onrender.com; leave empty if you don't run Munim
+        sync: false
+      - key: KOSH_DB_POOL_SIZE
+        value: "5"
+      - key: JAVA_TOOL_OPTIONS  # fit comfortably in the free plan's 512 MB
+        value: "-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -Xss512k"

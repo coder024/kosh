@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+/*
+  Kosh design tokens.
+  The look borrows from the bahi-khata, the red-bound ledger book of Indian traders:
+  crimson binding, indigo ink, pale ruled lines. The ruling appears only where money
+  is actually written down (ledger tables, the journal entry), so it stays meaningful.
+*/
+@theme {
+  --font-sans: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-deva: "Tiro Devanagari Hindi", serif;
+
+  --color-ink: #14213d;        /* text, primary data */
+  --color-ink-soft: #4a5568;   /* secondary text */
+  --color-ink-faint: #737d8c;  /* tertiary text, axes */
+  --color-khata: #a3122b;      /* brand crimson: wordmark, primary actions, focus */
+  --color-khata-deep: #7e0d21;
+  --color-rule: #d3ddd8;       /* ledger ruling, borders */
+  --color-rule-soft: #e8eeeb;
+  --color-page: #f2f5f3;       /* app background, cool grey-green */
+  --color-sheet: #ffffff;      /* paper */
+  --color-bar: #2f4a7a;        /* chart marks */
+  --color-ok: #1d6b4c;         /* status: balanced / success (always with icon + text) */
+  --color-bad: #b42318;        /* status: error (always with icon + text) */
+}
+
+@layer base {
+  html { color: var(--color-ink); background: var(--color-page); }
+  body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px solid var(--color-khata); outline-offset: 2px; border-radius: 3px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+}
+
+@layer components {
+  /* Proportional lining figures: this face widens punctuation in tabular mode, which spaces out "₹1,400.00" */
+  .num { font-variant-numeric: lining-nums proportional-nums; }
+
+  /* Ledger ruling: horizontal lines plus the red margin line of a ledger page */
+  .ruled {
+    background-color: var(--color-sheet);
+    background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 39px, var(--color-rule) 39px, var(--color-rule) 40px);
+  }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: .5rem;
+    height: 2.5rem; padding: 0 1rem; border-radius: 6px;
+    font-weight: 600; font-size: .9375rem; white-space: nowrap;
+    transition: background-color .15s;
+  }
+  .btn-primary { background: var(--color-khata); color: #fff; }
+  .btn-primary:hover { background: var(--color-khata-deep); }
+  .btn-primary:disabled { opacity: .6; cursor: progress; }
+  .btn-quiet { color: var(--color-ink); border: 1px solid var(--color-rule); background: var(--color-sheet); }
+  .btn-quiet:hover { background: var(--color-rule-soft); }
+
+  .field { display: grid; gap: .375rem; font-size: .875rem; font-weight: 500; }
+  .field input, .field select, .field textarea {
+    height: 2.5rem; padding: 0 .75rem; border: 1px solid var(--color-rule); border-radius: 6px;
+    background: var(--color-sheet); font-weight: 400; font-size: .9375rem; color: var(--color-ink);
+  }
+  .field textarea { height: auto; padding: .625rem .75rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8125rem; }
+  .field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--color-khata); outline-offset: 0; border-color: transparent; }
+
+  .sheet { background: var(--color-sheet); border: 1px solid var(--color-rule); border-radius: 8px; }
+
+  .table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+  .table th { text-align: left; font-weight: 600; color: var(--color-ink-soft); padding: .625rem 1rem; border-bottom: 1px solid var(--color-rule); }
+  .table td { padding: .625rem 1rem; border-bottom: 1px solid var(--color-rule-soft); }
+  .table tr:last-child td { border-bottom: 0; }
+  .table .r { text-align: right; }
+}

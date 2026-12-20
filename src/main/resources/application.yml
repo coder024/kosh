@@ -1,0 +1,113 @@
+spring:
+  application:
+    name: kosh
+  datasource:
+    url: ${KOSH_DB_URL:jdbc:postgresql://localhost:5432/kosh}
+    username: ${KOSH_DB_USER:kosh}
+    password: ${KOSH_DB_PASSWORD:kosh}
+    hikari:
+      maximum-pool-size: ${KOSH_DB_POOL_SIZE:20}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate   # Flyway owns the schema; Hibernate only checks it
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  data:
+    redis:
+      url: ${KOSH_REDIS_URL:redis://localhost:6379}
+      timeout: 500ms
+  kafka:
+    bootstrap-servers: ${KOSH_KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        delivery.timeout.ms: 15000
+        request.timeout.ms: 10000
+        max.block.ms: 10000
+
+server:
+  port: ${PORT:8080}
+  # Behind Render's / a load balancer's proxy: trust X-Forwarded-For for the client IP
+  forward-headers-strategy: framework
+  error:
+    include-message: never
+
+kosh:
+  supported-currencies: INR,USD
+  max-payment-amount: 100000000      # 10 lakh rupees in paise; per-payment guardrail
+  jwt:
+    # 32+ byte secret for HS256. Override in every real environment.
+    secret: ${KOSH_JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
+    ttl-minutes: 60
+  password-reset:
+    ttl-minutes: 15
+    # Kosh has no email sender. For local development only, set KOSH_LOG_RESET_TOKEN=true to print
+    # reset tokens to the log. Never enable it where logs are shared.
+    log-token: ${KOSH_LOG_RESET_TOKEN:false}
+  jobs:
+    # Background jobs: outbox relay, payout schedules, bank settlement, nightly reconciliation.
+    enabled: ${KOSH_JOBS_ENABLED:true}
+  outbox:
+    poll-ms: 1000
+    batch-size: 100
+  kafka:
+    # Off by default so Kosh runs anywhere. When off, events are still recorded and
+    # readable from GET /v1/events; they just aren't pushed to a broker.
+    enabled: ${KOSH_KAFKA_ENABLED:false}
+    topic: kosh.events
+  bank:
+    # Simulated bank: payouts settle this many seconds after they are sent.
+    settle-delay-seconds: ${KOSH_BANK_SETTLE_DELAY:5}
+  advances:
+    fee-bps: 300                # 3% flat fee
+    repayment-rate-bps: 2000    # 20% of each payout goes to repayment
+    limit-multiplier: 2         # up to 2x the seller's average monthly earnings
+  redis:
+    # Off by default: rate limits use in-memory buckets (correct for one instance).
+    # On: buckets live in Redis, shared by every instance.
+    enabled: ${KOSH_REDIS_ENABLED:false}
+  rate-limits:
+    api-per-minute: ${KOSH_RATE_LIMIT_API_PER_MINUTE:300}     # per merchant (API key or dashboard login)
+    auth-per-minute: ${KOSH_RATE_LIMIT_AUTH_PER_MINUTE:20}    # per IP, for sign-up / login / password reset
+  metrics:
+    # true only inside a private network (Docker Compose) so Prometheus can scrape without a token
+    public-endpoint: ${KOSH_METRICS_PUBLIC:false}
+  munim:
+    # Where the Munim console runs, e.g. https://munim.example.com. When set, the dashboard's
+    # assistant hands questions it can't answer to Munim. Leave empty if you don't run Munim.
+    url: ${KOSH_MUNIM_URL:}
+  bootstrap:
+    # Optional first ADMIN user (for /v1/ops endpoints). Leave empty to skip.
+    admin-email: ${KOSH_ADMIN_EMAIL:}
+    admin-password: ${KOSH_ADMIN_PASSWORD:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true   # lets Grafana compute p95/p99 per endpoint
+  health:
+    redis:
+      enabled: ${KOSH_REDIS_ENABLED:false}
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  level:
+    io.kosh: INFO
+  structured:
+    format:
+      # Set KOSH_LOG_FORMAT=ecs for one-JSON-object-per-line logs (what Munim's on-call copilot reads)
+      console: ${KOSH_LOG_FORMAT:}

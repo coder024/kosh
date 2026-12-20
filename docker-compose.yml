@@ -1,0 +1,97 @@
+# Local stack.
+#
+#   docker compose up -d postgres                 # just the database; run Kosh from your IDE or ./mvnw
+#   docker compose up --build                     # everything: Kosh, Postgres, Kafka, Redis, Prometheus, Grafana
+#
+# Then: Kosh        http://localhost:8080
+#       Grafana     http://localhost:3000   (anonymous viewer; dashboard "Kosh")
+#       Prometheus  http://localhost:9090
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: kosh
+      POSTGRES_USER: kosh
+      POSTGRES_PASSWORD: kosh
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kosh -d kosh"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,HOST://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+    ports:
+      - "29092:29092"   # for tools on your machine, e.g. kcat -b localhost:29092 -t kosh.events
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      redis:
+        condition: service_started
+    environment:
+      KOSH_DB_URL: jdbc:postgresql://postgres:5432/kosh
+      KOSH_DB_USER: kosh
+      KOSH_DB_PASSWORD: kosh
+      KOSH_JWT_SECRET: ${KOSH_JWT_SECRET:-local-compose-secret-change-me-0123456789}
+      KOSH_ADMIN_EMAIL: ${KOSH_ADMIN_EMAIL:-admin@kosh.local}
+      KOSH_ADMIN_PASSWORD: ${KOSH_ADMIN_PASSWORD:-change-me-admin-password}
+      KOSH_KAFKA_ENABLED: "true"
+      KOSH_KAFKA_BOOTSTRAP: kafka:9092
+      KOSH_REDIS_ENABLED: "true"
+      KOSH_REDIS_URL: redis://redis:6379
+      KOSH_METRICS_PUBLIC: "true"      # only reachable inside this network and on your machine
+      KOSH_LOG_FORMAT: ecs             # JSON logs, one event per line (what Munim's on-call copilot reads)
+      KOSH_LOG_RESET_TOKEN: "true"     # local only: password-reset tokens appear in the log
+      KOSH_MUNIM_URL: ${KOSH_MUNIM_URL:-http://localhost:8090}   # where "Ask Munim" sends investigations
+    ports:
+      - "8080:8080"
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on: [app]
+
+  grafana:
+    image: grafana/grafana:12.2.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/kosh.json
+    volumes:
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on: [prometheus]
+
+volumes:
+  pgdata:
